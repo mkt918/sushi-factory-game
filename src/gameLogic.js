@@ -1,16 +1,14 @@
-import { FISH_CARDS, SUSHI_RECIPES, RICE_CARD, FIXED_COSTS } from './constants.js';
+import { FISH_CARDS, SUSHI_RECIPES, RICE_CARD, INDIRECT_MATERIAL_CARDS, FIXED_COSTS } from './constants.js';
 
 export function calcGrips(workers, kitchenLevel, gripsMultiplier) {
   return Math.floor(workers * kitchenLevel * 10 * gripsMultiplier);
 }
 
-/**
- * 1ターン分の原価計算（素材ベース）
- */
 export function calcTurn({
   placedWorkers,
   purchasedRice,
   purchasedFish,
+  purchasedIndirect,
   plannedSushi,
   kitchenLevel,
   gripsMultiplier,
@@ -19,24 +17,35 @@ export function calcTurn({
 }) {
   const discount = 1 - buyPriceDiscount;
 
-  // ── 素材費（全購入分がコスト） ──
-  const riceCost = purchasedRice * RICE_CARD.pricePerBag;
+  // ── 直接材料費（米 + 魚のみ）──
+  const riceCost = purchasedRice * RICE_CARD.pricePerKg;
   let fishCost = 0;
   FISH_CARDS.forEach((f) => {
     fishCost += Math.floor(f.buyPrice * discount) * (purchasedFish[f.id] || 0);
   });
   const directMaterial = riceCost + fishCost;
 
-  // ── 生産能力 ──
-  const workerCapacity = calcGrips(placedWorkers, kitchenLevel, gripsMultiplier);
-  const riceUnits = purchasedRice * RICE_CARD.gripsPerBag;
+  // ── 間接材料費（酢・わさび）→ 製造間接費に振り替え ──
+  let indirectMaterialCost = 0;
+  INDIRECT_MATERIAL_CARDS.forEach((c) => {
+    indirectMaterialCost += Math.floor(c.buyPrice * discount) * (purchasedIndirect[c.id] || 0);
+  });
 
-  // ── 寿司ごとの実製造数（計画 vs 素材 vs レーン） ──
+  // ── 直接労務費 ──
+  const directLabor = placedWorkers * FIXED_COSTS.laborPerWorker;
+
+  // ── 製造間接費 = 光熱費（固定）+ 間接材料費（酢・わさび） ──
+  const overhead = FIXED_COSTS.utilitiesFixed + indirectMaterialCost;
+
+  // ── 生産上限 ──
+  const workerCapacity = calcGrips(placedWorkers, kitchenLevel, gripsMultiplier);
+  const riceUnits = purchasedRice * RICE_CARD.gripsPerKg;
+
+  // ── 実製造数（計画 × 制約スケール）──
   const effectiveRecipes = SUSHI_RECIPES.slice(0, laneCapacity);
   let totalPlanned = 0;
   effectiveRecipes.forEach((r) => { totalPlanned += plannedSushi[r.id] || 0; });
 
-  // ワーカー＋米の上限でスケール
   const capacityRatio = totalPlanned > 0
     ? Math.min(1, workerCapacity / totalPlanned, riceUnits / totalPlanned)
     : 0;
@@ -45,16 +54,13 @@ export function calcTurn({
   let totalGrips = 0;
   effectiveRecipes.forEach((r) => {
     const planned = plannedSushi[r.id] || 0;
-    // 魚在庫でも制限
     const fishStock = purchasedFish[r.fishId] || 0;
     const actual = Math.min(Math.floor(planned * capacityRatio), fishStock, planned);
     actualSushi[r.id] = actual;
     totalGrips += actual;
   });
 
-  // ── 労務費・間接費 ──
-  const directLabor = placedWorkers * FIXED_COSTS.laborPerWorker;
-  const overhead = FIXED_COSTS.utilities;
+  // ── 仕掛品合計 ──
   const wipTotal = directMaterial + directLabor + overhead;
 
   // ── 製品原価・売上 ──
@@ -66,14 +72,10 @@ export function calcTurn({
     const revenue = r.sellPrice * grips;
     sales += revenue;
     salesDetail.push({
-      id: r.id,
-      name: r.name,
-      emoji: r.emoji,
-      grips,
-      planned: plannedSushi[r.id] || 0,
+      id: r.id, name: r.name, emoji: r.emoji,
+      grips, planned: plannedSushi[r.id] || 0,
       unitCost: Math.round(unitCost),
-      sellPrice: r.sellPrice,
-      revenue,
+      sellPrice: r.sellPrice, revenue,
     });
   });
 
@@ -85,17 +87,20 @@ export function calcTurn({
   const pl = {
     sales, cogs, grossProfit, sgaExpense, operatingProfit,
     directMaterial, riceCost, fishCost,
-    directLabor, overhead, wipTotal,
+    directLabor,
+    overhead, indirectMaterialCost, utilitiesFixed: FIXED_COSTS.utilitiesFixed,
+    wipTotal,
     unitCost: Math.round(unitCost),
     totalGrips, workerCapacity, riceUnits,
     salesDetail, actualSushi,
     purchasedRice,
     purchasedFish: { ...purchasedFish },
+    purchasedIndirect: { ...purchasedIndirect },
   };
 
   const steps = [
     {
-      label: '米・魚を仕入れ',
+      label: '素材仕入れ（直接材料費確定）',
       materialInventory: { amount: directMaterial, count: totalGrips },
       wip: { amount: 0, count: 0 },
       productInventory: { amount: 0, count: 0 },
@@ -129,8 +134,7 @@ export function calcTurn({
     wip: { amount: 0, count: 0 },
     productInventory: { amount: 0, count: 0 },
     cogsAmount: cogs,
-    pl,
-    steps,
+    pl, steps,
   };
 }
 

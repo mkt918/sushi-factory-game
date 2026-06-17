@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { INITIAL_STATE, UPGRADE_CARDS, emptyFish, emptySushi } from './constants.js';
+import { INITIAL_STATE, UPGRADE_CARDS, emptyFish, emptyIndirect, emptySushi } from './constants.js';
 import { calcTurn, calcGrips } from './gameLogic.js';
 import FlowPanel from './components/FlowPanel.jsx';
 import HandCards from './components/HandCards.jsx';
@@ -27,13 +27,9 @@ export default function App() {
   const isClose = state.phase === 'closing';
 
   const workerCapacity = calcGrips(state.placedWorkers, state.kitchenLevel, state.gripsMultiplier);
-
   const totalPlanned = Object.values(state.plannedSushi).reduce((s, v) => s + v, 0);
-  const canStart = state.placedWorkers > 0
-    && state.purchasedRice > 0
-    && totalPlanned > 0;
+  const canStart = state.placedWorkers > 0 && state.purchasedRice > 0 && totalPlanned > 0;
 
-  // ── ハンドラ ──
   const handleWorkerChange = (n) =>
     setState((s) => ({ ...s, placedWorkers: Math.max(0, Math.min(n, s.workerLimit)) }));
 
@@ -44,8 +40,13 @@ export default function App() {
     setState((s) => ({
       ...s,
       purchasedFish: { ...s.purchasedFish, [id]: Math.max(0, n) },
-      // 魚を減らしたとき計画が超えていたら計画も削る
       plannedSushi: { ...s.plannedSushi, [id]: Math.min(s.plannedSushi[id] || 0, Math.max(0, n)) },
+    }));
+
+  const handleIndirectChange = (id, n) =>
+    setState((s) => ({
+      ...s,
+      purchasedIndirect: { ...s.purchasedIndirect, [id]: Math.max(0, n) },
     }));
 
   const handleSushiChange = (id, n) => {
@@ -57,15 +58,13 @@ export default function App() {
         .filter(([k]) => k !== id)
         .reduce((sum, [, v]) => sum + v, 0);
       const maxForThis = Math.min(fishOwned, riceUnits - otherPlanned, capacity - otherPlanned);
-      const clamped = Math.max(0, Math.min(n, maxForThis));
-      return { ...s, plannedSushi: { ...s.plannedSushi, [id]: clamped } };
+      return { ...s, plannedSushi: { ...s.plannedSushi, [id]: Math.max(0, Math.min(n, maxForThis)) } };
     });
   };
 
   const handleUpgradeSelect = (id) =>
     setState((s) => ({ ...s, selectedUpgrade: s.selectedUpgrade === id ? null : id }));
 
-  // ── 営業開始 ──
   const handleStartProduction = useCallback(async () => {
     if (!canStart) return;
 
@@ -83,6 +82,7 @@ export default function App() {
       placedWorkers: ws.placedWorkers,
       purchasedRice: ws.purchasedRice,
       purchasedFish: ws.purchasedFish,
+      purchasedIndirect: ws.purchasedIndirect,
       plannedSushi: ws.plannedSushi,
       kitchenLevel: ws.kitchenLevel,
       gripsMultiplier: ws.gripsMultiplier,
@@ -131,6 +131,7 @@ export default function App() {
       phase: 'setup',
       purchasedRice: 0,
       purchasedFish: emptyFish(),
+      purchasedIndirect: emptyIndirect(),
       plannedSushi: emptySushi(),
       placedWorkers: 0,
       selectedUpgrade: null,
@@ -153,7 +154,6 @@ export default function App() {
 
   return (
     <div className="app-wrapper">
-      {/* ヘッダー */}
       <div className="header">
         <h1>🍣 回転寿司工場 原価計算シミュレーター</h1>
         <div className="header-info">
@@ -166,7 +166,6 @@ export default function App() {
         </div>
       </div>
 
-      {/* ① 工場ビジュアル */}
       <FactoryVisual
         placedWorkers={state.placedWorkers}
         selectedNeta={selectedNetaForVisual}
@@ -174,7 +173,6 @@ export default function App() {
         phase={state.phase}
       />
 
-      {/* ② フロー図 */}
       <FlowPanel
         materialInventory={flowDisplay.materialInventory}
         wip={flowDisplay.wip}
@@ -184,12 +182,13 @@ export default function App() {
         pl={isClose ? state.currentPL : null}
       />
 
-      {/* ③ 手札 */}
       <HandCards
         purchasedRice={state.purchasedRice}
         onRiceChange={handleRiceChange}
         purchasedFish={state.purchasedFish}
         onFishChange={handleFishChange}
+        purchasedIndirect={state.purchasedIndirect}
+        onIndirectChange={handleIndirectChange}
         plannedSushi={state.plannedSushi}
         onSushiChange={handleSushiChange}
         workerCapacity={workerCapacity}
@@ -206,7 +205,6 @@ export default function App() {
         disabled={!isSetup}
       />
 
-      {/* アクション */}
       <div className="action-area">
         {isSetup && (
           <button className="btn btn-primary" onClick={handleStartProduction} disabled={!canStart}>
@@ -229,9 +227,6 @@ export default function App() {
 
 function FinalScreen({ plHistory, onRestart }) {
   const total = (key) => plHistory.reduce((s, h) => s + h.pl[key], 0);
-  const totalSales = total('sales');
-  const totalCogs = total('cogs');
-  const totalGross = total('grossProfit');
   const totalOP = total('operatingProfit');
 
   return (
@@ -241,13 +236,7 @@ function FinalScreen({ plHistory, onRestart }) {
         <div className="final-subtitle">全10ターンお疲れ様でした！</div>
         <table className="history-table">
           <thead>
-            <tr>
-              <th>T</th>
-              <th>売上高</th>
-              <th>売上原価</th>
-              <th>粗利</th>
-              <th>営業利益</th>
-            </tr>
+            <tr><th>T</th><th>売上高</th><th>売上原価</th><th>粗利</th><th>営業利益</th></tr>
           </thead>
           <tbody>
             {plHistory.map(({ turn, pl }) => (
@@ -261,9 +250,9 @@ function FinalScreen({ plHistory, onRestart }) {
             ))}
             <tr>
               <td>計</td>
-              <td>{fmt(totalSales)}</td>
-              <td className="neg">{fmt(totalCogs)}</td>
-              <td className={totalGross >= 0 ? 'pos' : 'neg'}>{fmt(totalGross)}</td>
+              <td>{fmt(total('sales'))}</td>
+              <td className="neg">{fmt(total('cogs'))}</td>
+              <td className={total('grossProfit') >= 0 ? 'pos' : 'neg'}>{fmt(total('grossProfit'))}</td>
               <td className={totalOP >= 0 ? 'pos' : 'neg'}><strong>{fmt(totalOP)}</strong></td>
             </tr>
           </tbody>
@@ -272,8 +261,8 @@ function FinalScreen({ plHistory, onRestart }) {
           累計営業利益：{fmt(totalOP)}
         </div>
         <div style={{ fontSize: '0.85rem', color: '#888', marginBottom: 20 }}>
-          {totalOP >= 300000 ? '🏆 優秀！原価管理をマスターしました！'
-            : totalOP >= 100000 ? '👍 良い成績！仕入れの無駄を減らせるかも？'
+          {totalOP >= 3000000 ? '🏆 優秀！原価管理をマスターしました！'
+            : totalOP >= 1000000 ? '👍 良い成績！仕入れの無駄を減らせるかも？'
             : totalOP >= 0 ? '📘 黒字達成！製造間接費の配賦を見直してみよう。'
             : '💸 赤字...仕入れ過多や固定費の負担を確認しよう！'}
         </div>
