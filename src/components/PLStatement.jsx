@@ -1,6 +1,6 @@
 import React from 'react';
 
-const fmt = (n) => (n >= 0 ? `¥${n.toLocaleString()}` : `−¥${Math.abs(n).toLocaleString()}`);
+const fmt = (n) => (n >= 0 ? `💰${n.toLocaleString()}` : `−💰${Math.abs(n).toLocaleString()}`);
 
 export default function PLStatement({ pl, turn }) {
   if (!pl) return null;
@@ -43,6 +43,8 @@ export default function PLStatement({ pl, turn }) {
         <div className="pl-breakdown">
           <div className="pl-breakdown-title">製造原価内訳</div>
           <div>直接材料費：{fmt(pl.directMaterial)}</div>
+          <div style={{marginLeft:12, color:'#888'}}>　🌾 米代：{fmt(pl.riceCost)}（{pl.riceBags}袋）</div>
+          <div style={{marginLeft:12, color:'#888'}}>　🐟 ネタ代：{fmt(pl.netaCost)}</div>
           <div>直接労務費：{fmt(pl.directLabor)}</div>
           <div>製造間接費（光熱費）：{fmt(pl.overhead)}</div>
           <div style={{borderTop:'1px solid #ccc', marginTop:4, paddingTop:4, fontWeight:700}}>

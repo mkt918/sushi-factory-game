@@ -1,6 +1,6 @@
 import React from 'react';
 
-const fmt = (n) => `¥${n.toLocaleString()}`;
+const fmt = (n) => `💰${n.toLocaleString()}`;
 
 function FlowBox({ label, amount, count, active, highlight }) {
   const isZero = amount === 0;
@@ -68,8 +68,16 @@ export default function FlowPanel({ materialInventory, wip, productInventory, co
         {pl && (
           <div className="flow-summary">
             <div className="flow-summary-item">
-              <div className="label">直接材料費</div>
-              <div className="value">{fmt(pl.directMaterial)}</div>
+              <div className="label">🌾 米代（直接材料費①）</div>
+              <div className="value">{fmt(pl.riceCost)} <span style={{color:'#aaa',fontWeight:400}}>×{pl.riceBags}袋</span></div>
+            </div>
+            <div className="flow-summary-item">
+              <div className="label">🐟 ネタ代（直接材料費②）</div>
+              <div className="value">{fmt(pl.netaCost)}</div>
+            </div>
+            <div className="flow-summary-item">
+              <div className="label">直接材料費 合計</div>
+              <div className="value" style={{fontWeight:800}}>{fmt(pl.directMaterial)}</div>
             </div>
             <div className="flow-summary-item">
               <div className="label">直接労務費</div>
@@ -89,7 +97,9 @@ export default function FlowPanel({ materialInventory, wip, productInventory, co
             </div>
             <div className="flow-summary-item">
               <div className="label">総握り数</div>
-              <div className="value">{pl.totalGrips} 貫</div>
+              <div className="value">{pl.totalGrips} 貫
+                {pl.riceCapacity < pl.totalGrips + 1 && <span style={{color:'#e17055',fontSize:'0.65rem'}}> (米上限)</span>}
+              </div>
             </div>
           </div>
         )}

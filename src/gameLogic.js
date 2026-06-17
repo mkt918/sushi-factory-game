@@ -1,4 +1,4 @@
-import { NETA_CARDS, FIXED_COSTS } from './constants.js';
+import { NETA_CARDS, FIXED_COSTS, RICE_CARD } from './constants.js';
 
 /**
  * 今ターンの握り数を計算する
@@ -31,6 +31,7 @@ export function distributeGrips(totalGrips, netaIds) {
  */
 export function calcTurn({
   placedWorkers,
+  riceBags,
   selectedNetaIds,
   kitchenLevel,
   gripsMultiplier,
@@ -38,22 +39,28 @@ export function calcTurn({
   cash,
   laneCapacity,
 }) {
-  // レーン容量チェック
+  // 米の仕入れ
+  const riceCapacity = riceBags * RICE_CARD.gripsPerBag; // 米で握れる上限
+  const riceCost = riceBags * RICE_CARD.pricePerBag;
+
+  // レーン容量チェック＋米の上限で握り数を決定
   const effectiveNeta = selectedNetaIds.slice(0, laneCapacity);
-  const totalGrips = calcGrips(placedWorkers, kitchenLevel, gripsMultiplier);
+  const rawGrips = calcGrips(placedWorkers, kitchenLevel, gripsMultiplier);
+  const totalGrips = Math.min(rawGrips, riceCapacity); // 米が足りなければ上限
   const gripsMap = distributeGrips(totalGrips, effectiveNeta);
 
   // ネタ情報取得ヘルパー
   const getCard = (id) => NETA_CARDS.find((c) => c.id === id);
 
-  // 直接材料費（仕入れ額）
-  let directMaterial = 0;
+  // 直接材料費 = 米代 ＋ ネタ代
+  let netaCost = 0;
   effectiveNeta.forEach((id) => {
     const card = getCard(id);
     const grips = gripsMap[id] || 0;
     const unitPrice = Math.floor(card.buyPrice * (1 - buyPriceDiscount));
-    directMaterial += unitPrice * grips;
+    netaCost += unitPrice * grips;
   });
+  const directMaterial = riceCost + netaCost;
 
   // 直接労務費
   const directLabor = placedWorkers * FIXED_COSTS.laborPerWorker;
@@ -103,11 +110,15 @@ export function calcTurn({
     sgaExpense,
     operatingProfit,
     directMaterial,
+    riceCost,
+    netaCost,
     directLabor,
     overhead,
     wipTotal,
     unitCost: Math.round(unitCost),
     totalGrips,
+    riceCapacity,
+    riceBags,
     salesDetail,
     gripsMap,
     effectiveNeta,
@@ -116,8 +127,8 @@ export function calcTurn({
   // ステップごとの財務フロー（アニメーション用）
   const steps = [
     {
-      label: '材料仕入れ',
-      materialInventory: { amount: directMaterial, count: totalGrips },
+      label: '米・ネタ仕入れ',
+      materialInventory: { amount: directMaterial, count: totalGrips, riceBags, riceCost, netaCost },
       wip: { amount: 0, count: 0 },
       productInventory: { amount: 0, count: 0 },
       cogsAmount: 0,

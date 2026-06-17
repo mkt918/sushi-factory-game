@@ -7,7 +7,7 @@ import FactoryVisual from './components/FactoryVisual.jsx';
 import PLStatement from './components/PLStatement.jsx';
 import './styles/game.css';
 
-const fmt = (n) => (n >= 0 ? `¥${n.toLocaleString()}` : `−¥${Math.abs(n).toLocaleString()}`);
+const fmt = (n) => (n >= 0 ? `💰${n.toLocaleString()}` : `−💰${Math.abs(n).toLocaleString()}`);
 
 export default function App() {
   const [state, setState] = useState(INITIAL_STATE);
@@ -31,6 +31,11 @@ export default function App() {
     setState((s) => ({ ...s, placedWorkers: Math.max(0, Math.min(n, s.workerLimit)) }));
   };
 
+  const handleRiceChange = (n) => {
+    if (!isSetupPhase) return;
+    setState((s) => ({ ...s, riceBags: Math.max(0, n) }));
+  };
+
   const handleNetaToggle = (id) => {
     if (!isSetupPhase) return;
     setState((s) => {
@@ -49,7 +54,7 @@ export default function App() {
     setState((s) => ({ ...s, selectedUpgrade: s.selectedUpgrade === id ? null : id }));
   };
 
-  const canStartProduction = state.placedWorkers > 0 && state.selectedNeta.length > 0;
+  const canStartProduction = state.placedWorkers > 0 && state.selectedNeta.length > 0 && state.riceBags > 0;
 
   const handleStartProduction = useCallback(async () => {
     if (!canStartProduction) return;
@@ -67,6 +72,7 @@ export default function App() {
 
     const result = calcTurn({
       placedWorkers: workingState.placedWorkers,
+      riceBags: workingState.riceBags,
       selectedNetaIds: workingState.selectedNeta,
       kitchenLevel: workingState.kitchenLevel,
       gripsMultiplier: workingState.gripsMultiplier,
@@ -121,6 +127,7 @@ export default function App() {
       turn: s.turn + 1,
       phase: 'setup',
       placedWorkers: 0,
+      riceBags: 0,
       selectedNeta: [],
       selectedUpgrade: null,
       currentPL: null,
@@ -190,6 +197,8 @@ export default function App() {
       <HandCards
         placedWorkers={state.placedWorkers}
         workerLimit={state.workerLimit}
+        riceBags={state.riceBags}
+        onRiceChange={handleRiceChange}
         selectedNeta={state.selectedNeta}
         onWorkerChange={handleWorkerChange}
         onNetaToggle={handleNetaToggle}
@@ -247,7 +256,7 @@ function FinalScreen({ plHistory, onRestart }) {
   const totalGross = plHistory.reduce((s, h) => s + h.pl.grossProfit, 0);
   const totalSGA = plHistory.reduce((s, h) => s + h.pl.sgaExpense, 0);
   const totalOP = plHistory.reduce((s, h) => s + h.pl.operatingProfit, 0);
-  const fmt = (n) => (n >= 0 ? `¥${n.toLocaleString()}` : `−¥${Math.abs(n).toLocaleString()}`);
+  const fmt = (n) => (n >= 0 ? `💰${n.toLocaleString()}` : `−💰${Math.abs(n).toLocaleString()}`);
 
   return (
     <div className="final-screen">

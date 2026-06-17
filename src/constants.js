@@ -63,6 +63,16 @@ export const UPGRADE_CARDS = [
   },
 ];
 
+// 米カード（1袋あたりの仕様）
+export const RICE_CARD = {
+  id: 'rice',
+  name: '米',
+  emoji: '🌾',
+  pricePerBag: 100,   // 1袋 = 金100
+  gripsPerBag: 10,    // 1袋で10貫分のシャリになる
+  maxBagsPerTurn: 20,
+};
+
 // 固定費
 export const FIXED_COSTS = {
   laborPerWorker: 5000,   // 直接労務費（1人あたり）
@@ -85,7 +95,8 @@ export const INITIAL_STATE = {
 
   // 今ターンの配置
   placedWorkers: 0,
-  selectedNeta: [],        // NETA_CARDS の id 配列
+  riceBags: 0,           // 今ターン仕入れる米の袋数
+  selectedNeta: [],      // NETA_CARDS の id 配列
   selectedUpgrade: null,
 
   // 財務フロー

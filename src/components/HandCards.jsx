@@ -1,5 +1,5 @@
 import React from 'react';
-import { NETA_CARDS, UPGRADE_CARDS } from '../constants.js';
+import { NETA_CARDS, UPGRADE_CARDS, RICE_CARD } from '../constants.js';
 import { isUpgradeUnlocked } from '../gameLogic.js';
 
 function NetaCard({ card, selected, disabled, onToggle }) {
@@ -45,19 +45,45 @@ function UpgradeCard({ card, unlocked, alreadyApplied, canAfford, onSelect, sele
 
 export default function HandCards({
   placedWorkers, workerLimit,
+  riceBags, onRiceChange,
   selectedNeta, onWorkerChange,
   onNetaToggle, selectedUpgrade, onUpgradeSelect,
   cash, turn, cumulativeProfit, appliedUpgrades,
   disabled,
 }) {
+  const riceCapacity = riceBags * RICE_CARD.gripsPerBag;
+  const riceCost = riceBags * RICE_CARD.pricePerBag;
+
   return (
     <div className="section-card">
       <div className="section-title">③ 手札エリア（配置するカードを選択）</div>
       <div className="hand-area">
 
+        {/* 米仕入れ */}
+        <div className="hand-group">
+          <div className="hand-group-label">🌾 米の仕入れ（直接材料費①：💰{RICE_CARD.pricePerBag}/袋 × {RICE_CARD.gripsPerBag}貫/袋）</div>
+          <div className="worker-stepper">
+            <div className="worker-stepper-label">仕入れ袋数</div>
+            <button
+              className="stepper-btn"
+              disabled={disabled || riceBags <= 0}
+              onClick={() => onRiceChange(riceBags - 1)}
+            >−</button>
+            <div className="stepper-value">{riceBags}</div>
+            <button
+              className="stepper-btn"
+              disabled={disabled || riceBags >= RICE_CARD.maxBagsPerTurn}
+              onClick={() => onRiceChange(riceBags + 1)}
+            >＋</button>
+            <div className="stepper-max">
+              {riceCapacity}貫分 / 費用 💰{riceCost.toLocaleString()}
+            </div>
+          </div>
+        </div>
+
         {/* ワーカー配置 */}
         <div className="hand-group">
-          <div className="hand-group-label">👷 調理人の配置（直接労務費：¥5,000/人）</div>
+          <div className="hand-group-label">👷 調理人の配置（直接労務費：💰5,000/人）</div>
           <div className="worker-stepper">
             <div className="worker-stepper-label">配置人数</div>
             <button
@@ -83,7 +109,7 @@ export default function HandCards({
               key={card.id}
               card={card}
               selected={selectedNeta.includes(card.id)}
-              disabled={disabled}
+              disabled={disabled || riceBags === 0}
               onToggle={onNetaToggle}
             />
           ))}
