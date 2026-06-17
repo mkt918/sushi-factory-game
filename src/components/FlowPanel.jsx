@@ -1,5 +1,5 @@
 import React from 'react';
-import { INDIRECT_MATERIAL_CARDS } from '../constants.js';
+import { INDIRECT_MATERIAL_CARDS, FIXED_COSTS } from '../constants.js';
 
 const fmt = (n) => `💰${n.toLocaleString()}`;
 
@@ -44,45 +44,48 @@ export default function FlowPanel({ materialInventory, wip, productInventory, co
 
         {pl && (
           <>
-            {/* 仕掛品の構成（3区分） */}
+            {/* 仕掛品の3区分 */}
             <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
               {/* 直接材料費 */}
               <div style={{ background: '#e8f8e8', border: '2px solid #27ae60', borderRadius: 8, padding: '8px 10px' }}>
                 <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#27ae60', marginBottom: 4 }}>
-                  直接材料費 {fmt(pl.directMaterial)}
+                  直接材料費<br />{fmt(pl.directMaterial)}
                 </div>
-                <div style={{ fontSize: '0.7rem', color: '#555' }}>🌾 米代：{fmt(pl.riceCost)}（{pl.purchasedRice}kg）</div>
-                <div style={{ fontSize: '0.7rem', color: '#555' }}>🐟 魚代：{fmt(pl.fishCost)}</div>
+                <div style={{ fontSize: '0.68rem', color: '#555' }}>🌾 米代：{fmt(pl.riceCost)}（{pl.purchasedRice}kg）</div>
+                <div style={{ fontSize: '0.68rem', color: '#555' }}>🐟 魚代：{fmt(pl.fishCost)}</div>
               </div>
 
               {/* 直接労務費 */}
               <div style={{ background: '#e8f0ff', border: '2px solid #74b9ff', borderRadius: 8, padding: '8px 10px' }}>
                 <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#0984e3', marginBottom: 4 }}>
-                  直接労務費 {fmt(pl.directLabor)}
+                  直接労務費<br />{fmt(pl.directLabor)}
                 </div>
-                <div style={{ fontSize: '0.7rem', color: '#555' }}>👷 × {pl.totalGrips > 0 ? Math.round(pl.directLabor / 50000) : 0} 人</div>
+                <div style={{ fontSize: '0.68rem', color: '#555' }}>
+                  👷 直接配置：{pl.sumDirectWorkers}人
+                </div>
+                <div style={{ fontSize: '0.65rem', color: '#888' }}>寿司製造ラインに直接配置</div>
               </div>
 
               {/* 製造間接費 */}
               <div style={{ background: '#fff0ec', border: '2px solid #e17055', borderRadius: 8, padding: '8px 10px' }}>
                 <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#e17055', marginBottom: 4 }}>
-                  製造間接費 {fmt(pl.overhead)}
+                  製造間接費<br />{fmt(pl.overhead)}
                 </div>
-                <div style={{ fontSize: '0.7rem', color: '#555' }}>⚡ 光熱費：{fmt(pl.utilitiesFixed)}</div>
+                <div style={{ fontSize: '0.68rem', color: '#555' }}>⚡ 光熱費：{fmt(pl.utilitiesFixed)}</div>
+                {pl.indirectLaborCost > 0 && (
+                  <div style={{ fontSize: '0.68rem', color: '#e17055' }}>
+                    👷 間接労務費（振替）：{fmt(pl.indirectLaborCost)}
+                    <span style={{ fontSize: '0.6rem', color: '#aaa' }}> ×{pl.indirectWorkers}人</span>
+                  </div>
+                )}
                 {INDIRECT_MATERIAL_CARDS.map((c) => {
                   const qty = pl.purchasedIndirect[c.id] || 0;
-                  const cost = c.buyPrice * qty;
                   return qty > 0 ? (
-                    <div key={c.id} style={{ fontSize: '0.7rem', color: '#e17055' }}>
-                      {c.emoji} {c.name}（振替）：{fmt(cost)}
+                    <div key={c.id} style={{ fontSize: '0.68rem', color: '#e17055' }}>
+                      {c.emoji} {c.name}（振替）：{fmt(c.buyPrice * qty)}
                     </div>
                   ) : null;
                 })}
-                {pl.indirectMaterialCost > 0 && (
-                  <div style={{ fontSize: '0.65rem', color: '#aaa', marginTop: 2 }}>
-                    ↑ 間接材料費を製造間接費へ振替
-                  </div>
-                )}
               </div>
             </div>
 

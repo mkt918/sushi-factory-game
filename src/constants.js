@@ -84,7 +84,8 @@ export const FIXED_COSTS = {
 
 const emptyFish = () => Object.fromEntries(FISH_CARDS.map((f) => [f.id, 0]));
 const emptyIndirect = () => Object.fromEntries(INDIRECT_MATERIAL_CARDS.map((c) => [c.id, 0]));
-const emptySushi = () => Object.fromEntries(SUSHI_RECIPES.map((r) => [r.id, 0]));
+// 寿司ラインごとの直接配置人数
+const emptyDirectWorkers = () => Object.fromEntries(SUSHI_RECIPES.map((r) => [r.id, 0]));
 
 export const INITIAL_STATE = {
   turn: 1,
@@ -98,12 +99,15 @@ export const INITIAL_STATE = {
   buyPriceDiscount: 0,
   appliedUpgrades: [],
 
+  // 仕入れ
   purchasedRice: 0,
   purchasedFish: emptyFish(),
   purchasedIndirect: emptyIndirect(),
 
-  plannedSushi: emptySushi(),
-  placedWorkers: 0,
+  // 調理人
+  totalWorkers: 0,          // 雇用合計
+  directWorkers: emptyDirectWorkers(), // 寿司ラインごとの直接配置数
+
   selectedUpgrade: null,
 
   materialInventory: { amount: 0, count: 0 },
@@ -116,4 +120,4 @@ export const INITIAL_STATE = {
   phase: 'setup',
 };
 
-export { emptyFish, emptyIndirect, emptySushi };
+export { emptyFish, emptyIndirect, emptyDirectWorkers };

@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
-import { INITIAL_STATE, UPGRADE_CARDS, emptyFish, emptyIndirect, emptySushi } from './constants.js';
-import { calcTurn, calcGrips } from './gameLogic.js';
+import { INITIAL_STATE, UPGRADE_CARDS, emptyFish, emptyIndirect, emptyDirectWorkers, SUSHI_RECIPES } from './constants.js';
+import { calcTurn, gripsPerWorker } from './gameLogic.js';
 import FlowPanel from './components/FlowPanel.jsx';
 import HandCards from './components/HandCards.jsx';
 import FactoryVisual from './components/FactoryVisual.jsx';
@@ -26,45 +26,63 @@ export default function App() {
   const isProd = state.phase === 'production';
   const isClose = state.phase === 'closing';
 
-  const workerCapacity = calcGrips(state.placedWorkers, state.kitchenLevel, state.gripsMultiplier);
-  const totalPlanned = Object.values(state.plannedSushi).reduce((s, v) => s + v, 0);
-  const canStart = state.placedWorkers > 0 && state.purchasedRice > 0 && totalPlanned > 0;
+  const sumDirect = SUSHI_RECIPES.reduce((s, r) => s + (state.directWorkers[r.id] || 0), 0);
+  const totalPlannedGrips = SUSHI_RECIPES.reduce((s, r) => {
+    const gpw = gripsPerWorker(state.kitchenLevel, state.gripsMultiplier);
+    return s + Math.min((state.directWorkers[r.id] || 0) * gpw, state.purchasedFish[r.fishId] || 0);
+  }, 0);
 
-  const handleWorkerChange = (n) =>
-    setState((s) => ({ ...s, placedWorkers: Math.max(0, Math.min(n, s.workerLimit)) }));
+  const canStart = state.totalWorkers > 0
+    && state.purchasedRice > 0
+    && sumDirect > 0
+    && totalPlannedGrips > 0
+    && sumDirect <= state.totalWorkers;
+
+  // ── ハンドラ ──
+  const handleTotalWorkersChange = (n) => {
+    setState((s) => {
+      const clamped = Math.max(0, Math.min(n, s.workerLimit));
+      // 直接配置が合計を超えないよう丸める
+      const sumD = SUSHI_RECIPES.reduce((sum, r) => sum + (s.directWorkers[r.id] || 0), 0);
+      if (sumD > clamped) {
+        // 超過分を後ろから削る
+        const newDW = { ...s.directWorkers };
+        let excess = sumD - clamped;
+        [...SUSHI_RECIPES].reverse().forEach((r) => {
+          if (excess <= 0) return;
+          const cut = Math.min(newDW[r.id] || 0, excess);
+          newDW[r.id] = (newDW[r.id] || 0) - cut;
+          excess -= cut;
+        });
+        return { ...s, totalWorkers: clamped, directWorkers: newDW };
+      }
+      return { ...s, totalWorkers: clamped };
+    });
+  };
+
+  const handleDirectWorkerChange = (id, n) => {
+    setState((s) => {
+      const sumOthers = SUSHI_RECIPES.filter(r => r.id !== id)
+        .reduce((sum, r) => sum + (s.directWorkers[r.id] || 0), 0);
+      const maxForThis = s.totalWorkers - sumOthers;
+      const clamped = Math.max(0, Math.min(n, maxForThis));
+      return { ...s, directWorkers: { ...s.directWorkers, [id]: clamped } };
+    });
+  };
 
   const handleRiceChange = (n) =>
     setState((s) => ({ ...s, purchasedRice: Math.max(0, n) }));
 
   const handleFishChange = (id, n) =>
-    setState((s) => ({
-      ...s,
-      purchasedFish: { ...s.purchasedFish, [id]: Math.max(0, n) },
-      plannedSushi: { ...s.plannedSushi, [id]: Math.min(s.plannedSushi[id] || 0, Math.max(0, n)) },
-    }));
+    setState((s) => ({ ...s, purchasedFish: { ...s.purchasedFish, [id]: Math.max(0, n) } }));
 
   const handleIndirectChange = (id, n) =>
-    setState((s) => ({
-      ...s,
-      purchasedIndirect: { ...s.purchasedIndirect, [id]: Math.max(0, n) },
-    }));
-
-  const handleSushiChange = (id, n) => {
-    setState((s) => {
-      const riceUnits = s.purchasedRice * 10;
-      const capacity = calcGrips(s.placedWorkers, s.kitchenLevel, s.gripsMultiplier);
-      const fishOwned = s.purchasedFish[id] || 0;
-      const otherPlanned = Object.entries(s.plannedSushi)
-        .filter(([k]) => k !== id)
-        .reduce((sum, [, v]) => sum + v, 0);
-      const maxForThis = Math.min(fishOwned, riceUnits - otherPlanned, capacity - otherPlanned);
-      return { ...s, plannedSushi: { ...s.plannedSushi, [id]: Math.max(0, Math.min(n, maxForThis)) } };
-    });
-  };
+    setState((s) => ({ ...s, purchasedIndirect: { ...s.purchasedIndirect, [id]: Math.max(0, n) } }));
 
   const handleUpgradeSelect = (id) =>
     setState((s) => ({ ...s, selectedUpgrade: s.selectedUpgrade === id ? null : id }));
 
+  // ── 営業開始 ──
   const handleStartProduction = useCallback(async () => {
     if (!canStart) return;
 
@@ -79,11 +97,11 @@ export default function App() {
     }
 
     const result = calcTurn({
-      placedWorkers: ws.placedWorkers,
+      totalWorkers: ws.totalWorkers,
+      directWorkers: ws.directWorkers,
       purchasedRice: ws.purchasedRice,
       purchasedFish: ws.purchasedFish,
       purchasedIndirect: ws.purchasedIndirect,
-      plannedSushi: ws.plannedSushi,
       kitchenLevel: ws.kitchenLevel,
       gripsMultiplier: ws.gripsMultiplier,
       buyPriceDiscount: ws.buyPriceDiscount,
@@ -132,8 +150,8 @@ export default function App() {
       purchasedRice: 0,
       purchasedFish: emptyFish(),
       purchasedIndirect: emptyIndirect(),
-      plannedSushi: emptySushi(),
-      placedWorkers: 0,
+      totalWorkers: 0,
+      directWorkers: emptyDirectWorkers(),
       selectedUpgrade: null,
       currentPL: null,
       ...EMPTY_FLOW,
@@ -149,8 +167,9 @@ export default function App() {
   };
 
   const totalGripsForVisual = isClose && state.currentPL ? state.currentPL.totalGrips : 0;
-  const selectedNetaForVisual = Object.entries(state.plannedSushi)
-    .filter(([, v]) => v > 0).map(([k]) => k);
+  const selectedNetaForVisual = SUSHI_RECIPES
+    .filter((r) => (state.directWorkers[r.id] || 0) > 0)
+    .map((r) => r.id);
 
   return (
     <div className="app-wrapper">
@@ -167,7 +186,7 @@ export default function App() {
       </div>
 
       <FactoryVisual
-        placedWorkers={state.placedWorkers}
+        placedWorkers={state.totalWorkers}
         selectedNeta={selectedNetaForVisual}
         totalGrips={totalGripsForVisual}
         phase={state.phase}
@@ -189,12 +208,13 @@ export default function App() {
         onFishChange={handleFishChange}
         purchasedIndirect={state.purchasedIndirect}
         onIndirectChange={handleIndirectChange}
-        plannedSushi={state.plannedSushi}
-        onSushiChange={handleSushiChange}
-        workerCapacity={workerCapacity}
-        placedWorkers={state.placedWorkers}
+        totalWorkers={state.totalWorkers}
+        onTotalWorkersChange={handleTotalWorkersChange}
+        directWorkers={state.directWorkers}
+        onDirectWorkerChange={handleDirectWorkerChange}
         workerLimit={state.workerLimit}
-        onWorkerChange={handleWorkerChange}
+        kitchenLevel={state.kitchenLevel}
+        gripsMultiplier={state.gripsMultiplier}
         selectedUpgrade={state.selectedUpgrade}
         onUpgradeSelect={handleUpgradeSelect}
         cash={state.cash}
@@ -262,9 +282,9 @@ function FinalScreen({ plHistory, onRestart }) {
         </div>
         <div style={{ fontSize: '0.85rem', color: '#888', marginBottom: 20 }}>
           {totalOP >= 3000000 ? '🏆 優秀！原価管理をマスターしました！'
-            : totalOP >= 1000000 ? '👍 良い成績！仕入れの無駄を減らせるかも？'
+            : totalOP >= 1000000 ? '👍 良い成績！間接費の振替を理解できましたか？'
             : totalOP >= 0 ? '📘 黒字達成！製造間接費の配賦を見直してみよう。'
-            : '💸 赤字...仕入れ過多や固定費の負担を確認しよう！'}
+            : '💸 赤字...間接作業員が多すぎると製造間接費が膨らみます！'}
         </div>
         <button className="btn btn-primary" onClick={onRestart}>🔄 もう一度プレイ</button>
       </div>
